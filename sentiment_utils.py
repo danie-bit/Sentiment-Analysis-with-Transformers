@@ -1,0 +1,66 @@
+from transformers import pipeline
+import streamlit as st
+import pandas as pd
+
+
+@st.cache_resource
+def load_model(model_name):
+    """Load and cache the sentiment analysis model."""
+    try:
+        return pipeline("sentiment-analysis", model=model_name, return_all_scores=True)
+    except Exception as e:
+        st.error(f"Error loading model {model_name}: {str(e)}")
+        return None
+
+
+def analyze_sentiment(text, classifier):
+    """Analyze sentiment of the given text."""
+    if not text.strip():
+        return None
+    try:
+        result = classifier(text)
+        return result[0]
+    except Exception as e:
+        st.error(f"Error analyzing sentiment: {str(e)}")
+        return None
+
+def get_sentiment_emoji(label):
+    """Map sentiment labels to emojis."""
+    emoji_map = {
+        'POSITIVE': '😊',
+        'NEGATIVE': '😞',
+        'NEUTRAL': '😐',
+    }
+    return emoji_map.get(label.upper(), '🤔')
+
+def display_single_result(results, text_input=None):
+    """Display sentiment analysis results with metrics, table, and chart."""
+    if not results:
+        return
+
+    st.subheader("Analysis Results")
+
+    # Get the sentiment with highest confidence
+    best_result = max(results, key=lambda x: x['score'])
+
+    # Display metrics
+    col1, col2 = st.columns(2)
+    with col1:
+        st.metric(
+            "Predicted Sentiment",
+            f"{get_sentiment_emoji(best_result['label'])} {best_result['label']}",
+            f"{best_result['score']:.2%}"
+        )
+
+    with col2:
+        st.metric("Confidence Score", f"{best_result['score']:.2%}")
+
+        # Display all scores in a table
+    st.subheader("Detailed Scores")
+    df = pd.DataFrame(results)
+    df['score'] = df['score'].apply(lambda x: f"{x:.2%}")
+    df['emoji'] = df['label'].apply(get_sentiment_emoji)
+    df = df[['emoji', 'label', 'score']]
+    df.columns = ['', 'Sentiment', 'Confidence']
+
+    st.dataframe(df, use_container_width=True, hide_index=True)
